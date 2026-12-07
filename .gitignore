@@ -5,3 +5,5 @@ log/
 build-classic/
 install-classic/
 log-classic/
+__pycache__/
+*.pyc
