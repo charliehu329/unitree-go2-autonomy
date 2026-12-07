@@ -214,6 +214,7 @@ RViz 配置要点（**容易踩的三个坑**）：
 | 点目标没反应、没有路线 | 点的是 `2D Pose Estimate` | 换 `2D Goal Pose` |
 | 规划器报 `failed to generate a valid path` | `robot_radius` 相对通道过宽 | 改小半径，或把通道加宽 |
 | 机器人原地不动 | `/cmd_vel` 没人收 | 确认 `mapping.launch.py` 还在跑 |
+| 重启后地图/定位/里程计行为异常（如 `/odom` 恒为 0、数值 1e16） | 上一轮 launch 的子节点没退干净，多套 `state_estimation` 同时写 `/odom/raw` | 先跑 `bash $(ros2 pkg prefix go2_navigation)/lib/go2_navigation/clean_sim.sh`，确认 `contact_sensor` 只剩 1 个再启动 |
 | 启动就 `exit 255`、日志只有 `process has died` | 端口 11345 被残留 `gzserver` 占用 | `kill` 掉旧进程 |
 
 ## 八、已知限制

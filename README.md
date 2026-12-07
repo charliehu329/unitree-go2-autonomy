@@ -15,7 +15,7 @@ Unitree Go2 四足机器人的自主能力开发项目：在 Gazebo 中搭建可
 | 2D 雷达与里程计标定 | ✅ 已验证 | 360 线 / 8 m 量程；`odom_scaler` 标定后 odom/真值 ≈ 1.02 |
 | 自主导航（Nav2，空地到点） | ✅ 已验证 | 6.3 m 路径到点误差 0.269 m，见 [docs/navigation.md](docs/navigation.md) |
 | 建图（SLAM） | ✅ 可用，有噪声 | arena 12×12 m 可建图，存在放射状噪点；导航改用几何生成地图 |
-| 狭道导航（0.85 m） | 🚧 未通过 | 当前参数下规划器判为不可通行，需改用 footprint + 降速 |
+| 狭道导航（0.85 m） | ✅ 已验证 | 迷宫起点到终点全程含狭道，到点误差 0.18 m |
 | 上下台阶 | ⬜ 未开始 | 需达标台阶场景与专用落足控制 |
 | 操作臂与抓取 | ⬜ 未开始 | 需自研 ≥3 自由度机械臂 |
 
@@ -198,8 +198,7 @@ docs/
   残余误差仍在，狭道内主要靠 AMCL 纠偏。
 - **到点误差 0.269 m**：偏大，主要来自终点航向修正阶段——转向外甩把位置带偏。
   收紧 `xy_goal_tolerance` 前先解决转向问题。
-- **狭道（0.85 m）未通过**：当前 `robot_radius: 0.30` 下规划器判为不可通行。
-  下一步改用 footprint（机体半宽实测 0.156 m）并降速到 0.15 m/s。
+- **残留节点污染**：后台启动或崩溃后 champ/gazebo 子进程会留成孤儿，多套 `state_estimation` 同写 `/odom/raw` 会让里程计变成 0 或 1e16，症状酷似「里程计坏了」。启动前跑 `bash $(ros2 pkg prefix go2_navigation)/lib/go2_navigation/clean_sim.sh`（`--check` 只报告）。
 - **Gazebo master 端口残留**：`gzserver` 未正常退出会占用 11345，新启动静默 `exit 255`；重跑前检查端口。
 
 ## Roadmap

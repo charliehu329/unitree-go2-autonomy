@@ -11,7 +11,7 @@
 | 2026-12-07 | Gazebo Classic 平地底座 | ✅ 通过 | 数据：`log/classic-trial/`（本地），视频待补 |
 | 2026-12-07 | SLAM 建图（arena，12×12 m） | 🚧 首版可用，有放射状噪声 | `go2_navigation/maps/arena.pgm` |
 | 2026-12-07 | 自主导航（Nav2，空地到点） | ✅ 通过，到点误差 0.269 m | 数据：`log/classic-trial/goal_arena.log`（本地），视频待补 |
-| 2026-12-07 | 狭道导航（0.85 m） | 🚧 未通过（规划器判不可通行） | 待改 footprint 后重测 |
+| 2026-12-07 | 狭道导航（0.85 m 迷宫） | ✅ 通过，到点误差 0.18 m | `log/classic-trial/maze_clean2_goal.log`（本地） |
 | — | 障碍物感知与避障 | ⬜ 未开始 | — |
 | — | 上下台阶（上下各 ≥3 级，高 ≥10 cm，深 ≥15 cm） | ⬜ 未开始 | — |
 | — | 3 自由度机械臂与抓取 | ⬜ 未开始 | — |
@@ -119,6 +119,25 @@ ros2 action send_goal /navigate_to_pose ... (4.5, -4.5)
 
 **结论**：空地导航链路完全打通（AMCL → 规划 → DWB → `/cmd_vel` → CHAMP）。
 到点误差 0.269 m 偏大，主因是终点航向修正阶段的转向外甩；狭道需改用 footprint 重测。
+
+
+## 2026-12-07 · 迷宫狭道导航（0.85 m）
+
+**结果**：起点 (1.8, 6.6) → 目标 (6.6, 1.8)，路径穿过 0.85 m 狭道，`SUCCEEDED`，
+终点真值 (6.46, 1.91)，**到点误差 0.18 m**。
+
+**排查过程中被推翻的两个结论**（记录以免重走）：
+
+1. 曾判断「0.85 m 狭道过不去，需要改 footprint」——错。通道按代价 < 99 的连续宽度量
+   有 0.35 m（7 格），NavFn 可通过；且实测狭道规划路径 335 点。真正的阻塞是全局代价
+   地图上的幽灵障碍（激光打到自己，`obstacle_layer` 把假点永久写进全局图）。
+2. 曾判断「CHAMP 里程计坏了，`/odom/raw` 恒为 0 或爆炸到 1e16」——错。根因是上一轮
+   launch 的子节点没退干净（`--symlink-install` 下真实 exe 在 `build-classic/`，
+   按 `install-classic` 过滤清不掉），多套 `state_estimation` 同时写 `/odom/raw`。
+   清干净后单实例正常；导航可用的关键在 EKF 只用 twist 不用 pose。
+
+**遗留**：`state_estimation.cpp:154` 的 `nanoseconds()/1e-9` 疑似单位错误，导致
+`/odom/raw` 的 pose 数值失真（twist 正常，故导航未受影响），待修。
 
 ## 如何新增一条记录
 
