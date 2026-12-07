@@ -10,6 +10,8 @@
 | 2026-12-07 | Gazebo Fortress 平地底座 | ✅ 通过 | 数据：`log/rl-flat-trial/champ/motion.json`（本地） |
 | 2026-12-07 | Gazebo Classic 平地底座 | ✅ 通过 | 数据：`log/classic-trial/`（本地），视频待补 |
 | 2026-12-07 | SLAM 建图（arena，12×12 m） | 🚧 首版可用，有放射状噪声 | `go2_navigation/maps/arena.pgm` |
+| 2026-12-07 | 自主导航（Nav2，空地到点） | ✅ 通过，到点误差 0.269 m | 数据：`log/classic-trial/goal_arena.log`（本地），视频待补 |
+| 2026-12-07 | 狭道导航（0.85 m） | 🚧 未通过（规划器判不可通行） | 待改 footprint 后重测 |
 | — | 障碍物感知与避障 | ⬜ 未开始 | — |
 | — | 上下台阶（上下各 ≥3 级，高 ≥10 cm，深 ≥15 cm） | ⬜ 未开始 | — |
 | — | 3 自由度机械臂与抓取 | ⬜ 未开始 | — |
@@ -65,6 +67,58 @@
 - 仍有明显**放射状噪点**（超量程射线把空地画到 20 m 外），Nav2 使用前需要清理
 
 **待办**：降低噪声（雷达 max 量程/`min_pass_through` 调参）、补建图路线覆盖、导出最终地图
+
+## 2026-12-07 · 自主导航（Nav2，空地到点）
+
+**目标**：让 Go2 在 Gazebo 中自主接收目标点并规划、避障、到点停车。
+
+**环境**：Ubuntu 22.04 + ROS 2 Humble + Gazebo Classic 11.10.2，CHAMP 步态，
+`nav2_bringup` 默认参数 + 运行时覆盖 4 项。
+
+**关键决策：地图从场景几何生成，不用 SLAM**
+
+SLAM 地图有放射状噪点，墙体毛糙，Nav2 膨胀层会在噪声上生成假障碍。
+场地是我们自己搭的、几何已知，直接解析 SDF 生成地图更干净：
+
+```
+worlds/arena.world ──scripts/sdf_to_map.py──→ maps/arena_gen.pgm/.yaml
+```
+
+输出：264×264 格 @ 0.05 m，原点 (−6.6, −6.6)，覆盖 13.2×13.2 m，
+7 个方箱 + 2 个圆柱全部按几何精确填充，**零噪点**。
+
+**指令**
+
+```bash
+ros2 launch go2_navigation mapping.launch.py gui:=false           # 仿真
+ros2 launch nav2_bringup bringup_launch.py use_sim_time:=true \
+  map:=.../maps/arena_gen.yaml                                    # Nav2
+# 运行时参数：robot_radius 0.30 / inflation 0.22 / max_vel_x 0.25 / max_vel_theta 0.45
+ros2 action send_goal /navigate_to_pose ... (4.5, -4.5)
+```
+
+**实测**
+
+| 指标 | 结果 |
+| --- | --- |
+| 起点 / 目标 | (0.00, 0.00) → (4.50, −4.50) |
+| 目标状态 | SUCCEEDED |
+| 终点实际 | (4.487, −4.231) |
+| 到点误差 | **0.269 m** |
+| 行走距离 | 约 6.3 m |
+| AMCL 定位误差 | 约 0.13 m（对比真值） |
+
+**过程与修正**
+
+| 现象 | 原因 | 处理 |
+| --- | --- | --- |
+| 迷宫（1.2 m 走廊 + 0.85 m 狭道）规划器报 `failed to generate a valid path` | `robot_radius: 0.30` 相当于直径 0.6 m，0.85 m 通道只剩 0.25 m，判不可通行 | 转向空地验证链路，狭道另行处理 |
+| RViz `Map` 显示 `No map received` | `map_server` 用 `transient_local`，RViz 默认 `Volatile` | Map 的 Durability Policy 改 `Transient Local` |
+| RViz 点目标无路线 | 点的是 `2D Pose Estimate`（设初始位姿） | 改用 `2D Goal Pose` |
+| 参数 `robot_radius 0.22` 默认过小、`inflation 0.55` 过大 | Nav2 默认值不针对 Go2 | 改 0.30 / 0.22，并在 `max_vel` 上匹配 CHAMP 上限 |
+
+**结论**：空地导航链路完全打通（AMCL → 规划 → DWB → `/cmd_vel` → CHAMP）。
+到点误差 0.269 m 偏大，主因是终点航向修正阶段的转向外甩；狭道需改用 footprint 重测。
 
 ## 如何新增一条记录
 

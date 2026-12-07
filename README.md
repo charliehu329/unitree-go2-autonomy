@@ -12,8 +12,10 @@ Unitree Go2 四足机器人的自主能力开发项目：在 Gazebo 中搭建可
 | --- | --- | --- |
 | Gazebo Classic 11 仿真底座 | ✅ 已验证 | 站立 / 直行 / 原地转向 / 停车 |
 | Gazebo Fortress 仿真底座 | ✅ 已验证 | 在独立工作区验证，尚未合并进本仓库 |
-| 自主导航（Nav2） | ⬜ 未开始 | 缺 `nav2_bringup`、`slam_toolbox` 依赖 |
-| 建图 / 定位 | ⬜ 未开始 | 2D LiDAR 已具备 |
+| 2D 雷达与里程计标定 | ✅ 已验证 | 360 线 / 8 m 量程；`odom_scaler` 标定后 odom/真值 ≈ 1.02 |
+| 自主导航（Nav2，空地到点） | ✅ 已验证 | 6.3 m 路径到点误差 0.269 m，见 [docs/navigation.md](docs/navigation.md) |
+| 建图（SLAM） | ✅ 可用，有噪声 | arena 12×12 m 可建图，存在放射状噪点；导航改用几何生成地图 |
+| 狭道导航（0.85 m） | 🚧 未通过 | 当前参数下规划器判为不可通行，需改用 footprint + 降速 |
 | 上下台阶 | ⬜ 未开始 | 需达标台阶场景与专用落足控制 |
 | 操作臂与抓取 | ⬜ 未开始 | 需自研 ≥3 自由度机械臂 |
 
@@ -43,16 +45,32 @@ Unitree Go2 四足机器人的自主能力开发项目：在 Gazebo 中搭建可
 `leg_controller.h`：角速度被压缩成单一标量横向速度 `ω·r`，丢掉了逐腿的
 `ω × r_i` 矢量分量。
 
+**自主导航（Nav2，Gazebo Classic 11）**
+
+场地 `arena.world`：12×12 m，四面围墙 + 5 个障碍物。指令为 Nav2 目标点。
+
+| 指标 | 实测 |
+| --- | --- |
+| 起点 / 目标 | (0.00, 0.00) → (4.50, −4.50) |
+| 结果 | SUCCEEDED |
+| 终点实际位姿 | (4.487, −4.231) |
+| 到点误差 | **0.269 m** |
+| 行走距离 | 约 6.3 m |
+| AMCL 定位误差 | 约 0.13 m（对比真值） |
+
+链路：`AMCL 定位 → 全局规划 → DWB 局部控制 → /cmd_vel → CHAMP → 腿`。
+完整步骤与参数含义见 [docs/navigation.md](docs/navigation.md)。
+
 ## Quick Start
 
-完整命令与排错见 [docs/classic-setup.md](docs/classic-setup.md)，里程碑与实测数据见
-[docs/milestones.md](docs/milestones.md)。最短路径：
+详细步骤分别见：[docs/classic-setup.md](docs/classic-setup.md)（环境与遥控）、
+[docs/navigation.md](docs/navigation.md)（导航全流程）、[docs/milestones.md](docs/milestones.md)（实测记录）。
+
+### 0. 编译一次
 
 ```bash
-# 依赖
-sudo apt install ros-humble-gazebo-ros2-control
+sudo apt install ros-humble-gazebo-ros2-control ros-humble-nav2-bringup ros-humble-slam-toolbox
 
-# 编译（与其他工作区隔离）
 unset AMENT_PREFIX_PATH COLCON_PREFIX_PATH CMAKE_PREFIX_PATH PYTHONPATH LD_LIBRARY_PATH
 source /opt/ros/humble/setup.bash
 cd ~/project_ws
@@ -61,20 +79,57 @@ colcon --log-base log-classic build \
   --build-base build-classic \
   --install-base install-classic \
   --symlink-install
-
-# 启动
-source ~/project_ws/install-classic/setup.bash
-export ROS_DOMAIN_ID=82 ROS_LOCALHOST_ONLY=1
-ros2 launch go2_config gazebo.launch.py gui:=true
 ```
 
-另开终端遥控：
+### A. 跑仿真 + 键盘遥控
+
+终端 1（仿真，带 2D 雷达）：
+
+```bash
+unset AMENT_PREFIX_PATH COLCON_PREFIX_PATH CMAKE_PREFIX_PATH PYTHONPATH LD_LIBRARY_PATH
+source /opt/ros/humble/setup.bash
+source ~/project_ws/install-classic/setup.bash
+export ROS_DOMAIN_ID=93 ROS_LOCALHOST_ONLY=1
+ros2 launch go2_navigation mapping.launch.py gui:=true
+```
+
+终端 2（遥控，`i/,/j/l/k`）：
 
 ```bash
 source /opt/ros/humble/setup.bash
 source ~/project_ws/install-classic/setup.bash
-export ROS_DOMAIN_ID=82 ROS_LOCALHOST_ONLY=1
-ros2 run teleop_twist_keyboard teleop_twist_keyboard
+export ROS_DOMAIN_ID=93 ROS_LOCALHOST_ONLY=1
+ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -p speed:=0.2 -p turn:=0.35
+```
+
+### B. 自主导航
+
+终端 1 同上启动仿真，然后：
+
+```bash
+# 终端 2：Nav2（地图由 arena.world 几何生成）
+source /opt/ros/humble/setup.bash
+source ~/project_ws/install-classic/setup.bash
+export ROS_DOMAIN_ID=93 ROS_LOCALHOST_ONLY=1
+ros2 launch nav2_bringup bringup_launch.py use_sim_time:=true \
+  map:=$(ros2 pkg prefix go2_navigation)/share/go2_navigation/maps/arena_gen.yaml
+
+# 终端 3：参数（参数尚未固化进配置文件，每次启动都要跑）
+for ns in /local_costmap/local_costmap /global_costmap/global_costmap; do
+  ros2 param set $ns robot_radius 0.30
+  ros2 param set $ns inflation_layer.inflation_radius 0.22
+done
+ros2 param set /controller_server FollowPath.max_vel_x 0.25
+ros2 param set /controller_server FollowPath.max_speed_xy 0.25
+ros2 param set /controller_server FollowPath.max_vel_theta 0.45
+```
+
+然后在 RViz 里点 `2D Goal Pose` 发目标（**注意不是 `2D Pose Estimate`**），
+或用命令行：
+
+```bash
+ros2 action send_goal /navigate_to_pose nav2_msgs/action/NavigateToPose \
+"{pose: {header: {frame_id: map}, pose: {position: {x: 4.5, y: -4.5, z: 0.0}, orientation: {w: 1.0}}}}"
 ```
 
 ## Structure
@@ -88,13 +143,24 @@ champ/                      CHAMP 核心库、控制节点与 Gazebo 接入
   champ_description/        CHAMP 通用模型
   champ_msgs/               自定义消息
   champ_config/             CHAMP 通用配置
-  champ_navigation/         Nav2 接入（当前未编译）
+  champ_navigation/         Nav2 接入（上游遗留，未使用）
 champ_teleop/               键盘遥控
 robots/
   descriptions/go2_description/   Go2 模型、ros2_control 与插件配置
   configs/go2_config/             启动文件、步态与场景配置
+go2_navigation/             ★ 本项目导航包
+  launch/mapping.launch.py       仿真入口（带 2D 雷达的 Go2）
+  launch/slam.launch.py          SLAM 建图入口
+  worlds/arena.world             12×12 m 测试场地
+  maps/arena_gen.pgm/.yaml       由 arena.world 几何生成的地图（导航用）
+  maps/arena.pgm/.yaml           SLAM 建图结果（有噪点，仅对照）
+  scripts/sdf_to_map.py          SDF → 2D 地图生成器
+  scripts/maze_gen.py            ASCII 迷宫 → world + 地图生成器
+  maze/maze.txt                  狭道迷宫定义（7×7 格，0.85 m 通道）
 docs/
   classic-setup.md          已验证的编译与启动流程
+  navigation.md             导航全流程、参数含义与排错
+  milestones.md             里程碑与实测数据
   upstream/README.md        上游原始说明（保留供追溯）
 ```
 
@@ -109,18 +175,25 @@ docs/
 ## Known Issues
 
 - **原地转向外甩**：CHAMP 角速度处理为单标量，转向时必然侧移，狭道拐角需留余量。
-- **腿部里程计漂移**：`/odom` 与实际位移存在偏差，导航前需要标定 `odom_scaler` 或引入外部定位。
+- **腿部里程计漂移**：`odom_scaler` 已标定（0.9 → 3.5，odom/真值 ≈ 1.02），但打滑造成的
+  残余误差仍在，狭道内主要靠 AMCL 纠偏。
+- **到点误差 0.269 m**：偏大，主要来自终点航向修正阶段——转向外甩把位置带偏。
+  收紧 `xy_goal_tolerance` 前先解决转向问题。
+- **狭道（0.85 m）未通过**：当前 `robot_radius: 0.30` 下规划器判为不可通行。
+  下一步改用 footprint（机体半宽实测 0.156 m）并降速到 0.15 m/s。
+- **导航参数未固化**：每次启动需 `ros2 param set` 七项，尚未写入配置文件。
 - **Gazebo master 端口残留**：`gzserver` 未正常退出会占用 11345，新启动静默 `exit 255`；重跑前检查端口。
-- **`champ_navigation` 未编译**：依赖 `nav2_bringup`、`slam_toolbox`，做导航前需安装。
-- **Velodyne 相关包缺失**：默认模型不加载 3D 雷达，需要时另装 `velodyne_description` 等。
 
 ## Roadmap
 
-1. 补齐 Nav2 与 SLAM，完成 4×4 以上含狭道迷宫的自主导航
-2. 障碍物感知与避障
-3. 达标台阶场景（上下各 ≥3 级、高 ≥10 cm、深 ≥15 cm）与越障控制
-4. 自研 ≥3 自由度操作臂，完成抓取任务
-5. 两个仿真版本合并为统一入口
+1. ✅ 补齐 Nav2 与 SLAM，完成空地到点导航（到点误差 0.269 m）
+2. 过 0.85 m 狭道：改用 footprint、降速、调 AMCL，做 1.2 / 1.0 / 0.85 m 三档通过率测试
+3. 完整 4×4 以上含狭道迷宫的自主导航
+4. 障碍物感知与动态避障
+5. 达标台阶场景（上下各 ≥3 级、高 ≥10 cm、深 ≥15 cm）与越障控制
+6. 自研 ≥3 自由度操作臂，完成抓取任务
+7. 导航参数固化进 `config/nav2_go2.yaml` + `nav2.launch.py`，去掉每次手动设参
+8. 两个仿真版本合并为统一入口
 
 ## Credits
 
