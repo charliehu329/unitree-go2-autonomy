@@ -7,7 +7,7 @@ install(DIRECTORY launch worlds config xacro maps maze
   DESTINATION share/${PROJECT_NAME}
 )
 
-install(PROGRAMS scripts/maze_gen.py scripts/sdf_to_map.py
+install(PROGRAMS scripts/maze_gen.py scripts/sdf_to_map.py scripts/set_initial_pose.py
   DESTINATION lib/${PROJECT_NAME}
 )
 
