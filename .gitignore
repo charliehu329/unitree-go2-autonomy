@@ -2,3 +2,6 @@
 build/
 install/
 log/
+build-classic/
+install-classic/
+log-classic/

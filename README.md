@@ -1,169 +1,129 @@
-# unitree go2 ros2 - champ config
+# Unitree Go2 Autonomy
 
-> This package contains the configuration files for the Unitree Go2 robot configured with the CHAMP controller in ROS 2 (humble). It includes development of config package along with upgrade in robot description model for ROS 2 Humble distribution.
+Unitree Go2 四足机器人的自主能力开发项目：在 Gazebo 中搭建可复现的四足仿真基线，
+逐步实现自主导航、避障、上下台阶与操作臂抓取。
 
-## Unitree Go2:
-<div style="display: flex; gap: 50px;">
-  <img src="https://oss-global-cdn.unitree.com/static/c487f93e06954100a44fac4442b94d94_288x238.png" width="250" />
-  <img src=".docs/gazebo_launch.png" width="350" /> 
-</div>
+本仓库以 Gazebo Classic 11 为起点（fork 自 [anujjain-dev/unitree-go2-ros2](https://github.com/anujjain-dev/unitree-go2-ros2)），
+运动控制沿用 [CHAMP](https://github.com/chvmp/champ) 开源四足步态框架。
 
-> Unitree Robotics is focusing on the R&D, production, and sales of consumer and industry-class high-performance general-purpose legged and humanoid robots, six-axis manipulators, and so on. We attaches great importance to independent research and development and technological innovation, fully self-researching key core robot components such as motors, reducers, controllers, LIDAR and high-performance perception and motion control algorithms, integrating the entire robotics industry chain.
+## Status
 
-## CHAMP Controller:
-![champ](https://raw.githubusercontent.com/chvmp/champ/master/docs/images/robots.gif)
+| 能力 | 状态 | 说明 |
+| --- | --- | --- |
+| Gazebo Classic 11 仿真底座 | ✅ 已验证 | 站立 / 直行 / 原地转向 / 停车 |
+| Gazebo Fortress 仿真底座 | ✅ 已验证 | 在独立工作区验证，尚未合并进本仓库 |
+| 自主导航（Nav2） | ⬜ 未开始 | 缺 `nav2_bringup`、`slam_toolbox` 依赖 |
+| 建图 / 定位 | ⬜ 未开始 | 2D LiDAR 已具备 |
+| 上下台阶 | ⬜ 未开始 | 需达标台阶场景与专用落足控制 |
+| 操作臂与抓取 | ⬜ 未开始 | 需自研 ≥3 自由度机械臂 |
 
-> CHAMP is an open source development framework for building new quadrupedal robots and developing new control algorithms. The control framework is based on [*"Hierarchical controller for highly dynamic locomotion utilizing pattern modulation and impedance control : implementation on the MIT Cheetah robot"*](https://dspace.mit.edu/handle/1721.1/85490).
+> 「已验证」= 在本机启动成功并有仿真真值位姿数据佐证，见下方实测记录。
 
-## Resources:
-- [go2 description (URDF model)](https://github.com/unitreerobotics/unitree_ros/tree/master/robots/go2_description) 
-- [champ robot (configs)](https://github.com/chvmp/robots)
-- [champ controller](https://github.com/chvmp/champ)
+## Verified Results
 
-## Tested on:
-- Ubuntu 22.04 (ROS2 Humble)
+平地动作在 Gazebo 中按仿真真值位姿测量，指令由 `/cmd_vel` 直接下发。
 
-## Current state of package:
+**Gazebo Classic 11**
 
-- &check; Configure go2 robot with champ config
-- &check; Robots Configurations.
-    - &check; Porting of robot description packages to ROS 2.
-    - &check; Porting of robot URDF to ROS2 (add new ros2_control tag).
-    - &check; Porting of robot configurationf to ROS2.
-    - &check; Porting of robot launch Files to ROS2.
-- &check; Upgrade go2 description model for ros2 humble
-- &check; Spawning go2 in gazebo environment.
-- &check; Working rviz only demo.
-- &check; Working Gazebo with teleoperated robot.
-- &check; Adding IMU and 2D LiDAR.
-- &check; Adding 3D LiDAR (Velodyne).
-- &cross; Working Gazebo demo with SLAM.
-- &cross; Working Gazebo demo with nav2 integration.
+| 动作 | 指令 | 实测 |
+| --- | --- | --- |
+| 站立 | 零速度 | z ≈ 0.216 m，姿态稳定 |
+| 直行 | 0.15 m/s × 4 s | 前进 0.48 m，横向 6 mm，航向漂移 0.55° |
+| 原地转向 | 0.35 rad/s × 4 s | 转向 74.5°，机身平移 0.145 m |
 
-## 1. Installation
+**Gazebo Fortress（对照）**
 
-### 1.0 Install ROS-based dependencies:
+| 动作 | 指令 | 实测 |
+| --- | --- | --- |
+| 站立 | 零速度 | z ≈ 0.235 m |
+| 直行 | 0.20 m/s × 5 s | 前进 0.77 m，航向漂移 4.5° |
+| 原地转向 | 0.35 rad/s × 4 s | 转向 80°，机身平移 0.25 m |
+
+两版转向都会外甩，但都不满足严格原地转向。原因在 CHAMP 的
+`leg_controller.h`：角速度被压缩成单一标量横向速度 `ω·r`，丢掉了逐腿的
+`ω × r_i` 矢量分量。
+
+## Quick Start
+
+完整命令与排错见 [docs/classic-setup.md](docs/classic-setup.md)，最短路径：
+
 ```bash
+# 依赖
 sudo apt install ros-humble-gazebo-ros2-control
-sudo apt install ros-humble-xacro
-sudo apt install ros-humble-robot-localization
-sudo apt install ros-humble-ros2-controllers
-sudo apt install ros-humble-ros2-control
-sudo apt install ros-humble-velodyne
-sudo apt install ros-humble-velodyne-gazebo-plugins
-sudo apt-get install ros-humble-velodyne-description
+
+# 编译（与其他工作区隔离）
+unset AMENT_PREFIX_PATH COLCON_PREFIX_PATH CMAKE_PREFIX_PATH PYTHONPATH LD_LIBRARY_PATH
+source /opt/ros/humble/setup.bash
+cd ~/project_ws
+colcon --log-base log-classic build \
+  --base-paths src/unitree-go2-ros2-classic \
+  --build-base build-classic \
+  --install-base install-classic \
+  --symlink-install
+
+# 启动
+source ~/project_ws/install-classic/setup.bash
+export ROS_DOMAIN_ID=82 ROS_LOCALHOST_ONLY=1
+ros2 launch go2_config gazebo.launch.py gui:=true
 ```
 
-### 1.1 Clone and install all dependencies:
-    
+另开终端遥控：
+
 ```bash
-sudo apt install -y python3-rosdep
-rosdep update
-
-cd <your_ws>/src
-git clone https://github.com/anujjain-dev/unitree-go2-ros2.git
-cd <your_ws>
-rosdep install --from-paths src --ignore-src -r -y
-```
-
-### 1.2 Build your workspace:
-```bash
-cd <your_ws>
-colcon build
-. <your_ws>/install/setup.bash
-```
-## 2. Quick Start
-
-You don't need a physical robot to run the following demos. Make sure you have ros2_control, gazebo ros, controller manager packages installed in your ros2 setup.
-
-### 2.1 Gazebo demo: Run the Gazebo environment
-```bash
-ros2 launch go2_config gazebo.launch.py
-```
-![Go2 Gazebo Launch](.docs/gazebo_launch.png)
-
-### 2.2 Walking demo in RVIZ: Run the gazebo along with rviz
-```bash
-ros2 launch go2_config gazebo.launch.py rviz:=true
-```
-![Go2 Gazebo RViz Launch](.docs/gazebo_rviz_launch.png)
-
-### 2.3 Run the teleop node:
-```bash
+source /opt/ros/humble/setup.bash
+source ~/project_ws/install-classic/setup.bash
+export ROS_DOMAIN_ID=82 ROS_LOCALHOST_ONLY=1
 ros2 run teleop_twist_keyboard teleop_twist_keyboard
 ```
-https://github.com/user-attachments/assets/bcfeec70-12c5-49b8-b7a7-da4fa9b6dea5
 
-### 2.4 Go2 Velodyne Config Gazebo demo: Run the Gazebo environment
-```bash
-ros2 launch go2_config gazebo_velodyne.launch.py 
+## Structure
+
 ```
-![Go2 Velodyne Gazebo Launch](.docs/gazebo_velodyne_launch.png)
-
-### 2.5 Go2 Veldyne Config Walking/PointCloud demo in RVIZ: Run the gazebo along with rviz
-```bash
-ros2 launch go2_config gazebo_velodyne.launch.py rviz:=true
-```
-
-> Note: set point cloud topic to `/velodyne_points`
-
-![Go2 Velodyne Gazebo RViz Launch](.docs/gazebo_velodyne_rviz_launch.png)
-
-### 2.6 Go2 Hokoyu 2D LiDAR Config Gazbeo demo: Run the Gazebo environment
-
-> NOTE: To use Laser instead of 3D Velodyne LiDAR, comment `<xacro:include filename="$(find go2_description)/xacro/velodyne.xacro"/>` and uncomment `<xacro:include filename="$(find go2_description)/xacro/laser.xacro"/>` in `robot_VLP.xacro` file located inside `robots/description/go2_description/xacro/` folder.
-
-```bash
-ros2 launch go2_config gazebo_velodyne.launch.py 
+champ/                      CHAMP 核心库、控制节点与 Gazebo 接入
+  champ/                    步态与逆运动学库（header-only）
+  champ_base/               四足控制节点与状态估计
+  champ_gazebo/             仿真启动、接触传感器
+  champ_bringup/            控制链启动与 EKF
+  champ_description/        CHAMP 通用模型
+  champ_msgs/               自定义消息
+  champ_config/             CHAMP 通用配置
+  champ_navigation/         Nav2 接入（当前未编译）
+champ_teleop/               键盘遥控
+robots/
+  descriptions/go2_description/   Go2 模型、ros2_control 与插件配置
+  configs/go2_config/             启动文件、步态与场景配置
+docs/
+  classic-setup.md          已验证的编译与启动流程
+  upstream/README.md        上游原始说明（保留供追溯）
 ```
 
-To Run the gazebo along with rviz
-```bash
-ros2 launch go2_config gazebo_velodyne.launch.py rviz:=true
+控制链路：
+
+```
+/cmd_vel → CHAMP 足端轨迹 + 逆解 → JointTrajectory(effort)
+        → gazebo_ros2_control → Gazebo 物理
+        → /joint_states + IMU + 足端接触 → 状态估计 + EKF → /odom + TF
 ```
 
-## 3. Tuning gait parameters
+## Known Issues
 
-The gait configuration for your robot can be found in <my_robot_config>/gait/gait.yaml.
+- **原地转向外甩**：CHAMP 角速度处理为单标量，转向时必然侧移，狭道拐角需留余量。
+- **腿部里程计漂移**：`/odom` 与实际位移存在偏差，导航前需要标定 `odom_scaler` 或引入外部定位。
+- **Gazebo master 端口残留**：`gzserver` 未正常退出会占用 11345，新启动静默 `exit 255`；重跑前检查端口。
+- **`champ_navigation` 未编译**：依赖 `nav2_bringup`、`slam_toolbox`，做导航前需安装。
+- **Velodyne 相关包缺失**：默认模型不加载 3D 雷达，需要时另装 `velodyne_description` 等。
 
-![CHAMP Setup Assistant](https://raw.githubusercontent.com/chvmp/champ_setup_assistant/master/docs/images/gait_parameters.png)
+## Roadmap
 
-- **Knee Orientation** - How the knees should be bent. You can can configure the robot to follow the following orientation .>> .>< .<< .<> where dot is the front side of the robot.
+1. 补齐 Nav2 与 SLAM，完成 4×4 以上含狭道迷宫的自主导航
+2. 障碍物感知与避障
+3. 达标台阶场景（上下各 ≥3 级、高 ≥10 cm、深 ≥15 cm）与越障控制
+4. 自研 ≥3 自由度操作臂，完成抓取任务
+5. 两个仿真版本合并为统一入口
 
-- **Max Linear Velocity X** (meters/second) - Robot's maximum forward/reverse speed.
+## Credits
 
-- **Max Linear Velocity Y** (meteres/second) - Robot's maximum speed when moving sideways.
-
-- **Max Angular Velocity Z** (radians/second)- Robot's maximum rotational speed.
-
-- **Stance Duration** (seconds)- How long should each leg spend on the ground while walking. You can set this to default(0.25) if you're not sure. The higher the stance duration the further the displacement is from the reference point.
-
-- **Leg Swing Height** (meters)- Trajectory height during swing phase.
-
-- **Leg Stance Height** (meters)- Trajectory depth during stance phase.
-
-- **Robot Walking Height** (meters) - Distance from hip to the ground while walking. Take note that setting this parameter too high can get your robot unstable.
-
-- **CoM X Translation** (meters) - You can use this parameter to move the reference point in the X axis. This is useful when you want to compensate for the weight if the center of mass is not in the middle of the robot (from front hip to rear hip). For instance, if you find that the robot is heavier at the back, you'll set a negative value to shift the reference point to the back.
-
-- **Odometry Scaler** - You can use this parameter as a multiplier to the calculated velocities for dead reckoning. This can be useful to compensate odometry errors on open-loop systems. Normally this value ranges from 1.0 to 1.20.
-
-## Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your changes (`git commit -m 'feat: Add some AmazingFeature'`)
-4. Push to the branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
-
-## Acknowledgements
-
-This project builds upon and incorporates work from the following projects:
-
-* [Unitree Robotics](https://github.com/unitreerobotics/unitree_ros) - For the Go2 robot description (URDF model).
-* [CHAMP](https://github.com/chvmp/champ) - For the quadruped controller framework.
-* [CHAMP Robots](https://github.com/chvmp/robots) - For robot configurations and setup examples.
-
-We are grateful to the developers and contributors of these projects for their valuable work.
+- 上游项目：[anujjain-dev/unitree-go2-ros2](https://github.com/anujjain-dev/unitree-go2-ros2)（commit `fdac259`）
+- 步态框架：[CHAMP](https://github.com/chvmp/champ)（BSD）
+- 机器人模型：[unitree_ros](https://github.com/unitreerobotics/unitree_ros)（BSD-3）
+- 上游说明原文保留在 [docs/upstream/README.md](docs/upstream/README.md)
