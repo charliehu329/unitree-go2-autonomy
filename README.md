@@ -45,7 +45,8 @@ Unitree Go2 四足机器人的自主能力开发项目：在 Gazebo 中搭建可
 
 ## Quick Start
 
-完整命令与排错见 [docs/classic-setup.md](docs/classic-setup.md)，最短路径：
+完整命令与排错见 [docs/classic-setup.md](docs/classic-setup.md)，里程碑与实测数据见
+[docs/milestones.md](docs/milestones.md)。最短路径：
 
 ```bash
 # 依赖
