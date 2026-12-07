@@ -221,7 +221,7 @@ def main():
     meta = {
         "cell": CELL, "wall_thickness": WALL_T, "wall_height": WALL_H,
         "resolution": RES, "width_m": size_x, "height_m": size_y,
-        "start": {"x": round(sx, 3), "y": round(sy, 3)},
+        "start": {"x": round(sx, 3), "y": round(sy, 3), "heading": 0.0},
         "goal": {"x": round(gx, 3), "y": round(gy, 3)},
         "cells": {"rows": len(rows), "cols": len(rows[0])},
         "wall_boxes": n_walls,

@@ -3,7 +3,7 @@ project(go2_navigation)
 
 find_package(ament_cmake REQUIRED)
 
-install(DIRECTORY launch worlds config xacro maps maze
+install(DIRECTORY launch worlds config xacro maps maze rviz
   DESTINATION share/${PROJECT_NAME}
 )
 

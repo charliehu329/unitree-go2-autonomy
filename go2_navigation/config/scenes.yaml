@@ -1,0 +1,24 @@
+# 场景清单：一个场景名同时决定 world、地图和机器人出生位姿
+#
+# 用法：
+#   ros2 launch go2_navigation mapping.launch.py scene:=maze
+#   ros2 launch go2_navigation nav2.launch.py scene:=maze
+#
+# 路径相对于 go2_navigation 包的 share 目录。
+# 需要临时覆盖时仍可用 world:=/map:=/world_init_x:= 等参数，命令行优先。
+
+arena:
+  world: worlds/arena.world
+  map: maps/arena_gen.yaml
+  start:
+    x: 0.0
+    y: 0.0
+    heading: 0.0
+
+maze:
+  world: maze/maze.world
+  map: maze/maze.yaml
+  start:
+    x: 1.8
+    y: 6.6
+    heading: 0.0
