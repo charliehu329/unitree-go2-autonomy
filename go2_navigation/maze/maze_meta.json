@@ -1,0 +1,21 @@
+{
+  "cell": 1.2,
+  "wall_thickness": 0.1,
+  "wall_height": 0.8,
+  "resolution": 0.05,
+  "width_m": 8.4,
+  "height_m": 8.4,
+  "start": {
+    "x": 1.8,
+    "y": 6.6
+  },
+  "goal": {
+    "x": 6.6,
+    "y": 1.8
+  },
+  "cells": {
+    "rows": 7,
+    "cols": 7
+  },
+  "wall_boxes": 19
+}

@@ -3,8 +3,12 @@ project(go2_navigation)
 
 find_package(ament_cmake REQUIRED)
 
-install(DIRECTORY launch worlds config xacro
+install(DIRECTORY launch worlds config xacro maps maze
   DESTINATION share/${PROJECT_NAME}
+)
+
+install(PROGRAMS scripts/maze_gen.py scripts/sdf_to_map.py
+  DESTINATION lib/${PROJECT_NAME}
 )
 
 ament_package()
