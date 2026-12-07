@@ -81,6 +81,8 @@ colcon --log-base log-classic build \
   --symlink-install
 ```
 
+> 所有终端默认使用 `ROS_DOMAIN_ID=77`（已在 `~/.bashrc` 中设置），无需再手动 export。
+
 ### A. 跑仿真 + 键盘遥控
 
 终端 1（仿真，带 2D 雷达）：
@@ -89,7 +91,6 @@ colcon --log-base log-classic build \
 unset AMENT_PREFIX_PATH COLCON_PREFIX_PATH CMAKE_PREFIX_PATH PYTHONPATH LD_LIBRARY_PATH
 source /opt/ros/humble/setup.bash
 source ~/project_ws/install-classic/setup.bash
-export ROS_DOMAIN_ID=93 ROS_LOCALHOST_ONLY=1
 ros2 launch go2_navigation mapping.launch.py gui:=true
 ```
 
@@ -98,30 +99,34 @@ ros2 launch go2_navigation mapping.launch.py gui:=true
 ```bash
 source /opt/ros/humble/setup.bash
 source ~/project_ws/install-classic/setup.bash
-export ROS_DOMAIN_ID=93 ROS_LOCALHOST_ONLY=1
 ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -p speed:=0.2 -p turn:=0.35
 ```
 
 ### B. 自主导航
 
-终端 1 同上启动仿真，然后：
+终端 1 同上启动仿真，终端 2 起导航：
 
 ```bash
-# 终端 2：Nav2（地图由 arena.world 几何生成）
 source /opt/ros/humble/setup.bash
 source ~/project_ws/install-classic/setup.bash
-export ROS_DOMAIN_ID=93 ROS_LOCALHOST_ONLY=1
-ros2 launch nav2_bringup bringup_launch.py use_sim_time:=true \
-  map:=$(ros2 pkg prefix go2_navigation)/share/go2_navigation/maps/arena_gen.yaml
+ros2 launch go2_navigation nav2.launch.py
+```
 
-# 终端 3：参数（参数尚未固化进配置文件，每次启动都要跑）
-for ns in /local_costmap/local_costmap /global_costmap/global_costmap; do
-  ros2 param set $ns robot_radius 0.30
-  ros2 param set $ns inflation_layer.inflation_radius 0.22
-done
-ros2 param set /controller_server FollowPath.max_vel_x 0.25
-ros2 param set /controller_server FollowPath.max_speed_xy 0.25
-ros2 param set /controller_server FollowPath.max_vel_theta 0.45
+**就这两步。** `nav2.launch.py` 已内置：
+
+- 地图：`maps/arena_gen.yaml`（由 `arena.world` 几何生成）
+- 参数：`config/nav2_go2.yaml`（`robot_radius` 0.30、`inflation_radius` 0.22、
+  0.25 m/s、0.45 rad/s）
+- 初始位姿：等 AMCL 激活后按 `world_init_x/y/heading` 自动发布 `/initialpose`
+
+换场景时，只要让两个 launch 的 spawn 参数保持一致：
+
+```bash
+# 终端 1
+ros2 launch go2_navigation mapping.launch.py gui:=true world_init_x:=1.8 world_init_y:=6.6
+# 终端 2
+ros2 launch go2_navigation nav2.launch.py world_init_x:=1.8 world_init_y:=6.6 \
+  map:=$(ros2 pkg prefix go2_navigation)/share/go2_navigation/maze/maze.yaml
 ```
 
 然后在 RViz 里点 `2D Goal Pose` 发目标（**注意不是 `2D Pose Estimate`**），
@@ -150,12 +155,15 @@ robots/
   configs/go2_config/             启动文件、步态与场景配置
 go2_navigation/             ★ 本项目导航包
   launch/mapping.launch.py       仿真入口（带 2D 雷达的 Go2）
+  launch/nav2.launch.py          导航入口（地图 + 参数 + 初始位姿）
   launch/slam.launch.py          SLAM 建图入口
+  config/nav2_go2.yaml           Go2 专用 Nav2 参数
   worlds/arena.world             12×12 m 测试场地
   maps/arena_gen.pgm/.yaml       由 arena.world 几何生成的地图（导航用）
   maps/arena.pgm/.yaml           SLAM 建图结果（有噪点，仅对照）
   scripts/sdf_to_map.py          SDF → 2D 地图生成器
   scripts/maze_gen.py            ASCII 迷宫 → world + 地图生成器
+  scripts/set_initial_pose.py    AMCL 激活后按 spawn 参数发初始位姿
   maze/maze.txt                  狭道迷宫定义（7×7 格，0.85 m 通道）
 docs/
   classic-setup.md          已验证的编译与启动流程
@@ -181,7 +189,6 @@ docs/
   收紧 `xy_goal_tolerance` 前先解决转向问题。
 - **狭道（0.85 m）未通过**：当前 `robot_radius: 0.30` 下规划器判为不可通行。
   下一步改用 footprint（机体半宽实测 0.156 m）并降速到 0.15 m/s。
-- **导航参数未固化**：每次启动需 `ros2 param set` 七项，尚未写入配置文件。
 - **Gazebo master 端口残留**：`gzserver` 未正常退出会占用 11345，新启动静默 `exit 255`；重跑前检查端口。
 
 ## Roadmap
@@ -192,7 +199,7 @@ docs/
 4. 障碍物感知与动态避障
 5. 达标台阶场景（上下各 ≥3 级、高 ≥10 cm、深 ≥15 cm）与越障控制
 6. 自研 ≥3 自由度操作臂，完成抓取任务
-7. 导航参数固化进 `config/nav2_go2.yaml` + `nav2.launch.py`，去掉每次手动设参
+7. ✅ 导航参数固化进 `config/nav2_go2.yaml` + `nav2.launch.py`，启动只需两条命令
 8. 两个仿真版本合并为统一入口
 
 ## Credits

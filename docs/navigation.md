@@ -64,11 +64,12 @@ python3 scripts/maze_gen.py maze/maze.txt --out-dir maze --name maze
 
 ## 二、启动仿真
 
+> 所有终端默认使用 `ROS_DOMAIN_ID=77`（已在 `~/.bashrc` 中设置），无需再手动 export。
+
 ```bash
 unset AMENT_PREFIX_PATH COLCON_PREFIX_PATH CMAKE_PREFIX_PATH PYTHONPATH LD_LIBRARY_PATH
 source /opt/ros/humble/setup.bash
 source ~/project_ws/install-classic/setup.bash
-export ROS_DOMAIN_ID=93 ROS_LOCALHOST_ONLY=1
 
 # 先确认没有残留的 Gazebo 占着端口，否则新实例会静默 exit 255
 ss -lntp | grep 11345
@@ -89,33 +90,54 @@ CHAMP 控制节点 + 两个控制器。**它不建图**，名字是历史原因�
 
 ```bash
 source /opt/ros/humble/setup.bash
-export ROS_DOMAIN_ID=93 ROS_LOCALHOST_ONLY=1
+source ~/project_ws/install-classic/setup.bash
 
-ros2 launch nav2_bringup bringup_launch.py \
-  use_sim_time:=true \
-  map:=$(ros2 pkg prefix go2_navigation)/share/go2_navigation/maps/arena_gen.yaml
+ros2 launch go2_navigation nav2.launch.py
 ```
 
-## 四、设置参数（当前为运行时设置，尚未固化进配置文件）
+一个 launch 包办三件事，**不需要再手动设参数、也不需要发 `/initialpose`**：
+
+| 它加载的东西 | 位置 |
+| --- | --- |
+| 地图 | `maps/arena_gen.yaml`（默认），可用 `map:=` 覆盖 |
+| 参数 | `config/nav2_go2.yaml` |
+| 初始位姿 | `set_initial_pose.py` 等 AMCL 激活后按 spawn 参数发布 |
+
+启动成功的标志：
+
+```
+[go2_initial_pose]: 等待 AMCL 激活后发布初始位姿 (0.00, 0.00, yaw=0.00)
+[go2_initial_pose]: 已发布初始位姿，map→odom 变换应已建立
+```
+
+看到第二行，说明 `map` 坐标系已建立，RViz 可以正常显示了。
+
+### 换场景时保持 spawn 一致
 
 ```bash
-for ns in /local_costmap/local_costmap /global_costmap/global_costmap; do
-  ros2 param set $ns robot_radius 0.30
-  ros2 param set $ns inflation_layer.inflation_radius 0.22
-done
-ros2 param set /controller_server FollowPath.max_vel_x 0.25
-ros2 param set /controller_server FollowPath.max_speed_xy 0.25
-ros2 param set /controller_server FollowPath.max_vel_theta 0.45
+# 终端 1：迷宫起点 (1.8, 6.6)
+ros2 launch go2_navigation mapping.launch.py gui:=true world_init_x:=1.8 world_init_y:=6.6
+
+# 终端 2：同一组参数，地图换成迷宫的
+ros2 launch go2_navigation nav2.launch.py world_init_x:=1.8 world_init_y:=6.6 \
+  map:=$(ros2 pkg prefix go2_navigation)/share/go2_navigation/maze/maze.yaml
 ```
 
-改这 7 个值的理由：
+**两个 launch 的 spawn 参数必须一致**，否则 AMCL 一开始就不知道自己站在哪。
 
-| 参数 | 默认 | 改为 | 原因 |
+## 四、参数取值理由
+
+参数已固化在 `config/nav2_go2.yaml`（基于 `nav2_bringup` 默认值修改）。改这几处的理由：
+
+| 参数 | 默认 | 本仓库 | 原因 |
 | --- | --- | --- | --- |
-| `robot_radius` | 0.22 | 0.30 | 默认值对 Go2 偏小；机体半宽实测 0.156，含腿外展留到 0.30 偏保守但安全 |
+| `robot_radius` | 0.22 | 0.30 | 机体半宽实测 0.156，含腿部外展与安全余量取 0.30 |
 | `inflation_radius` | 0.55 | 0.22 | 默认把 1.2 m 走廊膨胀到不可通行 |
-| `max_vel_x` | 0.4 | 0.25 | CHAMP 在 Fortress 实测上限约 0.3 m/s，超过会打滑、丢步 |
-| `max_vel_theta` | 0.75 | 0.45 | CHAMP 转向会外甩，角速度过大时横向漂移更严重 |
+| `max_vel_x` / `max_speed_xy` | 0.26 | 0.25 | CHAMP 在 Fortress 实测上限约 0.3 m/s，超过会打滑、丢步 |
+| `max_vel_theta` | 1.0 | 0.45 | CHAMP 转向会外甩，角速度过大时横向漂移更严重 |
+| `set_initial_pose` | false | true | 让 AMCL 启动即可广播 `map→odom`，避免 RViz 报缺帧 |
+
+需要临时调参时仍可用 `ros2 param set`，但**不要指望它跨重启保留**——要长期生效就改 YAML。
 
 ## 五、发目标
 
@@ -169,6 +191,7 @@ RViz 配置要点（**容易踩的三个坑**）：
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
 | RViz 显示 `No map received` | Map 的 QoS 是 `Volatile` | 改成 `Transient Local` |
+| RViz 报 `Frame [map] does not exist` | AMCL 还没收到初始位姿，或 RViz 在别的 ROS 域 | 发 `/initialpose`；并确认 RViz 终端 `echo $ROS_DOMAIN_ID` 与仿真一致（本机默认 77） |
 | 点目标没反应、没有路线 | 点的是 `2D Pose Estimate` | 换 `2D Goal Pose` |
 | 规划器报 `failed to generate a valid path` | `robot_radius` 相对通道过宽 | 改小半径，或把通道加宽 |
 | 机器人原地不动 | `/cmd_vel` 没人收 | 确认 `mapping.launch.py` 还在跑 |
@@ -179,5 +202,3 @@ RViz 配置要点（**容易踩的三个坑**）：
 - **到点误差 0.27 m**：主要来自转向后航向修正，CHAMP 转向会外甩（见 Known Issues）。
 - **狭道未验证**：`maze/maze.world` 的 0.85 m 通道尚未跑通，规划器在当前
   `robot_radius: 0.30` 下判为不可通行；需要改用 footprint 并降速。
-- **参数未固化**：每次启动要手动 `ros2 param set`，下一步应写入
-  `config/nav2_go2.yaml` 并用 launch 加载，同时打开 AMCL 的 `set_initial_pose`。
