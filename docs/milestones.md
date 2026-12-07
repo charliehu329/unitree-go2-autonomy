@@ -9,7 +9,7 @@
 | --- | --- | --- | --- |
 | 2026-12-07 | Gazebo Fortress 平地底座 | ✅ 通过 | 数据：`log/rl-flat-trial/champ/motion.json`（本地） |
 | 2026-12-07 | Gazebo Classic 平地底座 | ✅ 通过 | 数据：`log/classic-trial/`（本地），视频待补 |
-| — | Nav2 自主导航（≥4×4 迷宫，含狭道） | ⬜ 未开始 | — |
+| 2026-12-07 | SLAM 建图（arena，12×12 m） | 🚧 首版可用，有放射状噪声 | `go2_navigation/maps/arena.pgm` |
 | — | 障碍物感知与避障 | ⬜ 未开始 | — |
 | — | 上下台阶（上下各 ≥3 级，高 ≥10 cm，深 ≥15 cm） | ⬜ 未开始 | — |
 | — | 3 自由度机械臂与抓取 | ⬜ 未开始 | — |
@@ -43,6 +43,28 @@
 - 根因在 `champ/include/champ/leg_controller/leg_controller.h`：角速度被压缩成
   单一标量横向速度 `ω·r`，丢掉逐腿 `ω × r_i` 的矢量分量。
 - 转向余量要按 0.15–0.25 m 预估，狭道拐角不能按理论零偏移设计。
+
+## 2026-12-07 · SLAM 建图（arena，进行中）
+
+环境：同 Classic 基线；新增 `go2_navigation` 包
+
+**过程与修正**
+
+| 现象 | 原因 | 处理 |
+| --- | --- | --- |
+| `/odom` 位移只有真值的 30% | CHAMP `gait.yaml` 的 `odom_scaler: 0.9` 偏低 | 改为 **3.5**，实测比值 0.30 → **1.02** |
+| 扫描只有 40 线、3.5 m 量程，看不到 12 m 场地四壁 | 上游 `laser.xacro` 参数过小 | 自建 `mapping_robot.xacro`：**360 线 / 20 m / 15 Hz** |
+| 地图只有 9 m 见方、墙体缺失 | `slam.yaml` 的 `max_laser_range: 5.0` 把 6 m 外的墙丢掉 | 本包 `config/slam.yaml` 设为 **20.0** |
+| 上游 `go2_config/gazebo.launch.py` 的 `description_path` 写死 | 传参无效 | 自建 `go2_navigation/launch/mapping.launch.py` |
+
+**结果（首次可用）**
+
+- 地图尺寸 240×239 格 @ 0.05 m ≈ **12.0 × 12.0 m**，覆盖整个 arena
+- 占用 2.2%，未知 25.0%
+- 四面墙闭合，5 个障碍物（2 个方箱、1 道长墙、2 个圆柱）可辨认
+- 仍有明显**放射状噪点**（超量程射线把空地画到 20 m 外），Nav2 使用前需要清理
+
+**待办**：降低噪声（雷达 max 量程/`min_pass_through` 调参）、补建图路线覆盖、导出最终地图
 
 ## 如何新增一条记录
 
