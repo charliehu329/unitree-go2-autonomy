@@ -112,18 +112,37 @@ ros2 launch go2_navigation nav2.launch.py
 
 看到第二行，说明 `map` 坐标系已建立，RViz 可以正常显示了。
 
-### 换场景时保持 spawn 一致
+### 换场景：只改一个 scene
 
-```bash
-# 终端 1：迷宫起点 (1.8, 6.6)
-ros2 launch go2_navigation mapping.launch.py gui:=true world_init_x:=1.8 world_init_y:=6.6
+场景清单在 `config/scenes.yaml`，一个名字同时决定 world、地图和出生位姿：
 
-# 终端 2：同一组参数，地图换成迷宫的
-ros2 launch go2_navigation nav2.launch.py world_init_x:=1.8 world_init_y:=6.6 \
-  map:=$(ros2 pkg prefix go2_navigation)/share/go2_navigation/maze/maze.yaml
+```yaml
+arena:
+  world: worlds/arena.world
+  map: maps/arena_gen.yaml
+  start: {x: 0.0, y: 0.0, heading: 0.0}
+maze:
+  world: maze/maze.world
+  map: maze/maze.yaml
+  start: {x: 1.8, y: 6.6, heading: 0.0}
 ```
 
-**两个 launch 的 spawn 参数必须一致**，否则 AMCL 一开始就不知道自己站在哪。
+```bash
+# 终端 1
+ros2 launch go2_navigation mapping.launch.py gui:=true scene:=maze
+# 终端 2
+ros2 launch go2_navigation nav2.launch.py scene:=maze
+```
+
+两个 launch 都会打印一行核对信息：
+
+```
+[scene] maze | world=maze.world | 出生位姿=(1.8, 6.6, yaw=0.0)
+[scene] maze | map=maze.yaml   | AMCL 初始位姿=(1.8, 6.6, yaw=0.0)
+```
+
+**两行的起点必须一致**，否则 AMCL 一开始就不知道自己在哪。需要临时挪位置时，
+命令行传 `world_init_x/y/heading` 会覆盖场景值（两个 launch 都要传同样的值）。
 
 ## 四、参数取值理由
 

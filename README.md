@@ -117,17 +117,26 @@ ros2 launch go2_navigation nav2.launch.py
 - 地图：`maps/arena_gen.yaml`（由 `arena.world` 几何生成）
 - 参数：`config/nav2_go2.yaml`（`robot_radius` 0.30、`inflation_radius` 0.22、
   0.25 m/s、0.45 rad/s）
-- 初始位姿：等 AMCL 激活后按 `world_init_x/y/heading` 自动发布 `/initialpose`
+- 初始位姿：等 AMCL 激活后按场景起点自动发布 `/initialpose`
 
-换场景时，只要让两个 launch 的 spawn 参数保持一致：
+换场景只改一个词。两个 launch 用同一个 `scene`，world / 地图 / 出生位姿自动对齐：
 
 ```bash
 # 终端 1
-ros2 launch go2_navigation mapping.launch.py gui:=true world_init_x:=1.8 world_init_y:=6.6
+ros2 launch go2_navigation mapping.launch.py gui:=true scene:=maze
 # 终端 2
-ros2 launch go2_navigation nav2.launch.py world_init_x:=1.8 world_init_y:=6.6 \
-  map:=$(ros2 pkg prefix go2_navigation)/share/go2_navigation/maze/maze.yaml
+ros2 launch go2_navigation nav2.launch.py scene:=maze
 ```
+
+场景定义在 `go2_navigation/config/scenes.yaml`：
+
+| 场景 | world | 地图 | 起点 |
+| --- | --- | --- | --- |
+| `arena`（默认） | `worlds/arena.world` | `maps/arena_gen.yaml` | (0.0, 0.0) |
+| `maze` | `maze/maze.world` | `maze/maze.yaml` | (1.8, 6.6) |
+
+新增场景就往这个文件加一段；`world_init_x/y/heading` 仍可在命令行覆盖。
+两个 launch 启动时会各自打印一行 `[scene] ...`，对着看一眼就知道有没有对齐。
 
 然后在 RViz 里点 `2D Goal Pose` 发目标（**注意不是 `2D Pose Estimate`**），
 或用命令行：
@@ -158,6 +167,8 @@ go2_navigation/             ★ 本项目导航包
   launch/nav2.launch.py          导航入口（地图 + 参数 + 初始位姿）
   launch/slam.launch.py          SLAM 建图入口
   config/nav2_go2.yaml           Go2 专用 Nav2 参数
+  config/scenes.yaml             场景清单（world / 地图 / 出生位姿）
+  rviz/nav.rviz                  预配置的 RViz 布局
   worlds/arena.world             12×12 m 测试场地
   maps/arena_gen.pgm/.yaml       由 arena.world 几何生成的地图（导航用）
   maps/arena.pgm/.yaml           SLAM 建图结果（有噪点，仅对照）
