@@ -1,0 +1,66 @@
+<?xml version="1.0" ?>
+<!-- 单级台阶测试场景：一个 0.10 m 高的台阶 + 上层平台，用于验证抬腿是否跨得过。
+     台阶前沿 x=0，踏面深 0.25 m，上层平台从 x=0.25 起延伸到 x=2.25。 -->
+<sdf version="1.8">
+  <world name="stairs_single_world">
+    <physics name="default_physics" type="ode">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1</real_time_factor>
+      <real_time_update_rate>1000</real_time_update_rate>
+    </physics>
+
+    <light name="sun" type="directional">
+      <cast_shadows>false</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.8 0.8 0.8 1</diffuse>
+      <specular>0.1 0.1 0.1 1</specular>
+      <direction>-0.5 0.5 -1</direction>
+    </light>
+
+    <!-- 地面：x=[-3,0]，y=[-1.5,1.5] -->
+    <model name="ground_plane">
+      <static>true</static>
+      <pose>-1.5 0 -0.01 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry><plane><normal>0 0 1</normal><size>3 3</size></plane></geometry>
+        </collision>
+        <visual name="visual">
+          <cast_shadows>false</cast_shadows>
+          <geometry><plane><normal>0 0 1</normal><size>3 3</size></plane></geometry>
+          <material><ambient>0.7 0.7 0.7 1</ambient><diffuse>0.7 0.7 0.7 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- 台阶：前沿 x=0，深 0.25，高 0.10，宽 1.20 -->
+    <model name="step_single">
+      <static>true</static>
+      <pose>0.125 0 0.05 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry><box><size>0.25 1.20 0.10</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>0.25 1.20 0.10</size></box></geometry>
+          <material><ambient>0.6 0.6 0.6 1</ambient><diffuse>0.6 0.6 0.6 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- 上层平台：x=[0.25,2.25]，顶面 z=0.10，宽 1.20 -->
+    <model name="upper_platform">
+      <static>true</static>
+      <pose>1.25 0 0.05 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry><box><size>2.00 1.20 0.10</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>2.00 1.20 0.10</size></box></geometry>
+          <material><ambient>0.64 0.64 0.64 1</ambient><diffuse>0.64 0.64 0.64 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+  </world>
+</sdf>
